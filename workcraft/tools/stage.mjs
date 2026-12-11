@@ -20,7 +20,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyEnginePatches } from './engine-patch.mjs';
 import { serveDir } from './server.mjs';
 
@@ -123,15 +123,53 @@ writeFileSync(index, readFileSync(index, 'utf8').replaceAll('href="../engine/', 
 // aliases to relative paths first; three stays a package alias.
 rewriteAliases(out, ['engine', 'world']);
 
+// Standard Homecraft plugins (world/plugins/<id>/index.js) import bare 'three'.
+// Workcraft runs without an import map, so expose the bundled THREE once on
+// globalThis and bundle each plugin against a lightweight re-export shim.
+const pluginsDir = join(out, 'world/plugins');
+const pluginIds = existsSync(pluginsDir)
+  ? readdirSync(pluginsDir, { withFileTypes: true })
+    .filter(d => d.isDirectory() && existsSync(join(pluginsDir, d.name, 'index.js')))
+    .map(d => d.name)
+  : [];
+
+const stagedEntry = join(out, 'engine/_entry.js');
+if (pluginIds.length) {
+  writeFileSync(stagedEntry, "import * as THREE from 'three';\nglobalThis.__HOMECRAFT_THREE__ = THREE;\nimport './main.js';\n");
+}
+
 try {
   execSync([
-    'npx --yes', `esbuild@${ESBUILD}`, 'engine/main.js',
+    'npx --yes', `esbuild@${ESBUILD}`, pluginIds.length ? 'engine/_entry.js' : 'engine/main.js',
     '--bundle --format=esm --minify --charset=utf8', `--target=${TARGET}`,
     '--alias:three=./vendor/three/three.module.min.js',
     `--outfile=engine/world-3d.js --log-level=${quiet ? 'error' : 'warning'}`,
   ].join(' '), { cwd: out, stdio: quiet ? ['ignore', 'inherit', 'inherit'] : 'inherit' });
 } catch (error) {
   throw new Error(`esbuild failed; the site was not staged. ${error.message}`);
+} finally {
+  if (existsSync(stagedEntry)) rmSync(stagedEntry);
+}
+
+if (pluginIds.length) {
+  const threeMod = await import(pathToFileURL(join(out, 'vendor/three/three.module.min.js')).href);
+  const exportsList = Object.keys(threeMod).filter(k => k !== 'default' && k !== '__esModule');
+  const shimPath = join(pluginsDir, '_three.js');
+  writeFileSync(shimPath, `const T = globalThis.__HOMECRAFT_THREE__;\nexport const { ${exportsList.join(', ')} } = T;\n`);
+  try {
+    for (const id of pluginIds) {
+      const entry = `world/plugins/${id}/index.js`;
+      execSync([
+        'npx --yes', `esbuild@${ESBUILD}`, entry,
+        '--bundle --format=esm --minify --charset=utf8 --allow-overwrite', `--target=${TARGET}`,
+        '--alias:three=./world/plugins/_three.js',
+        `--outfile=${entry} --log-level=${quiet ? 'error' : 'warning'}`,
+      ].join(' '), { cwd: out, stdio: quiet ? ['ignore', 'inherit', 'inherit'] : 'inherit' });
+      log(`bundled ${entry}`);
+    }
+  } finally {
+    if (existsSync(shimPath)) rmSync(shimPath);
+  }
 }
 
 const bundle = join(out, 'engine/world-3d.js');

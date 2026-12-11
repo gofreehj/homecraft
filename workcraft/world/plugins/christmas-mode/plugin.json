@@ -1,0 +1,81 @@
+{
+  "id": "christmas-mode",
+  "version": "1.0.0",
+  "mode": "standard",
+  "minEngine": "0.3.0",
+  "name": {
+    "en": "Christmas Mode",
+    "zh": "圣诞模式"
+  },
+  "description": {
+    "en": "Minimalist one-click Christmas mode: opens in instant crisp snow cover (preserving automatic day/night), warm-lit voxel trees, icicles, snowman, Santa hats & pet antlers, classic We Wish You a Merry Christmas soundtrack unified with the built-in sound switch, walk-friendly snowball throwing, and a Photo Studio tree camera angle.",
+    "zh": "极简一键圣诞模式：默认开屏即进洁白厚雪（自动跟随实时昼夜）、红底流光倒计时按钮、暖金呼吸体素圣诞树、屋檐冰棱、雪人、主角与宠物圣诞装扮、与自带声音键合一的经典《We Wish You a Merry Christmas》音乐、不冲突点击走路的扔雪球玩法以及拍照模式圣诞树机位。"
+  },
+  "author": "terryHu7",
+  "license": "MIT",
+  "category": "theme",
+  "entry": "index.js",
+  "preview": {
+    "en": "preview-en.webp",
+    "zh": "preview-zh.webp"
+  },
+  "permissions": [],
+  "config": {
+    "startActive": {
+      "type": "boolean",
+      "default": true,
+      "description": "Start directly in Christmas mode on load (click the top-right toggle to exit); set false to wait for a click"
+    },
+    "aurora": {
+      "type": "boolean",
+      "default": true,
+      "description": "Render northern aurora borealis ribbons during dusk and night while Christmas mode is active"
+    },
+    "snowball": {
+      "type": "boolean",
+      "default": true,
+      "description": "Enable walk-friendly snowball throws (tap trees/snowman, click the snowball button, press B, or right-click on desktop)"
+    },
+    "tracks": {
+      "type": "array",
+      "description": "Optional audio URLs or { title, artist?, src } objects replacing the bundled We Wish You a Merry Christmas soundtrack"
+    },
+    "volume": {
+      "type": "number",
+      "default": 0.44,
+      "description": "Playback volume for the Christmas soundtrack (0.05 to 1.0)"
+    },
+    "playbackRate": {
+      "type": "number",
+      "default": 0.95,
+      "description": "Playback tempo multiplier for the Christmas soundtrack (0.5 to 1.5, pitch preserved)"
+    },
+    "icicles": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add voxel eaves icicles when HOUSE is defined"
+    },
+    "stockings": {
+      "type": "boolean",
+      "default": true,
+      "description": "Hang voxel stockings automatically when surfaces.fireplace is defined"
+    },
+    "mailboxDecor": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a snow cap and red ribbon to L.MAILBOX when present"
+    },
+    "trees": {
+      "type": "array",
+      "description": "Optional list of custom trees [{ x, z, y?, scale?, outdoor? }]; auto-placed when omitted"
+    },
+    "snowman": {
+      "type": "object",
+      "description": "Optional custom snowman position { x, z, y?, yaw? }; auto-placed when omitted or disabled with false"
+    },
+    "wreaths": {
+      "type": "array",
+      "description": "Optional door garlands or wreaths [{ x, y, z, yaw?, width?, garland? }]"
+    }
+  }
+}
