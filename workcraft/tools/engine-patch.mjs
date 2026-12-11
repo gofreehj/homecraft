@@ -50,9 +50,20 @@ export const PATCHES = [
     const portalHit = portal?.pick(ray.ray);`,
       },
       {
-        find: `    stage.renderer.domElement.style.cursor = aimOk ? 'none' : x >= 0 && pick(x, y).spot?.id === 'portal' ? 'pointer' : '';`,
-        replace: `    const spot = x >= 0 && !aimOk ? pick(x, y).spot : null;
-    stage.renderer.domElement.style.cursor = aimOk ? 'none' : spot && (spot.id === 'portal' || spot.plate) ? 'pointer' : '';`,
+        find: `    let cursor = '';
+    if (aimOk) cursor = 'none';
+    else if (x >= 0) {
+      const hit = pick(x, y);
+      cursor = hit.spot?.id === 'portal' ? 'pointer' : hit.plugin?.cursor || '';
+    }
+    stage.renderer.domElement.style.cursor = cursor;`,
+        replace: `    let cursor = '';
+    if (aimOk) cursor = 'none';
+    else if (x >= 0) {
+      const hit = pick(x, y);
+      cursor = hit.spot && (hit.spot.id === 'portal' || hit.spot.plate) ? 'pointer' : hit.plugin?.cursor || '';
+    }
+    stage.renderer.domElement.style.cursor = cursor;`,
       },
       {
         find: `    if (rig.introActive) { rig.skipIntro(); return; }
