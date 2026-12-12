@@ -13,6 +13,7 @@
 //   main.js       clickable plates (world.pickables -> window.__homePlate),
 //                 Dock entries for stations without a page, and an opening-shot
 //                 wait for assets the site reports through setup().ready
+//   plugins.js    resolve plugin assets from site base and load pre-bundled plugins
 //   world/world.js  pass world.pickables through from build() to main.js
 //   ui/phone.js   resolve app icons from engine/, and add the Feishu tile
 //   ui/icons.js   resolve the Homecraft logo from engine/ once bundled
@@ -156,6 +157,27 @@ const LOOKS = {
       {
         find: `  const HOMECRAFT_LOGO_URL = new URL('../assets/homecraft-logo.png', import.meta.url).href;`,
         replace: `  const HOMECRAFT_LOGO_URL = new URL('./assets/homecraft-logo.png', import.meta.url).href;`,
+      },
+    ],
+  },
+  {
+    // When bundled into engine/world-3d.js, runtime dynamic import() of
+    // relative plugin URLs can fail on CDN/signed hosts (403). Read plugins
+    // pre-registered by staging and anchor asset URLs to the site base.
+    file: 'plugins.js',
+    edits: [
+      {
+        find: `    baseUrl: resolveUrl ? resolveUrl(entry.id) : new URL(\`../world/plugins/\${entry.id}/\`, import.meta.url),`,
+        replace: `    baseUrl: resolveUrl ? resolveUrl(entry.id) : new URL(\`world/plugins/\${entry.id}/\`, globalThis.__homeAssetBase || document.baseURI || new URL('../', import.meta.url).href),`,
+      },
+      {
+        find: `  const load = importModule || (href => import(href));`,
+        replace: `  const load = importModule || (href => {
+    const reg = globalThis.__HOMECRAFT_PLUGINS__;
+    const id = reg && Object.keys(reg).find(k => href.includes(\`/plugins/\${k}/index.js\`));
+    if (id) return Promise.resolve(reg[id]);
+    return import(href);
+  });`,
       },
     ],
   },

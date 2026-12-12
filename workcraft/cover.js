@@ -30,6 +30,7 @@ const ASSET_BASE = (() => {
   }
   try { return new URL('.', location.href).href; } catch (e) { return './'; }
 })();
+window.__homeAssetBase = ASSET_BASE;
 
 // 资源版本号：由 tools/stage.mjs 在发布时按构建内容自动写入。
 // 源文件里的值只是占位，浏览器和 CDN 会按新的 ?v= 取新副本。

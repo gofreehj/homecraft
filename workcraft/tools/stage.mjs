@@ -20,7 +20,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { applyEnginePatches } from './engine-patch.mjs';
 import { serveDir } from './server.mjs';
 
@@ -123,9 +123,9 @@ writeFileSync(index, readFileSync(index, 'utf8').replaceAll('href="../engine/', 
 // aliases to relative paths first; three stays a package alias.
 rewriteAliases(out, ['engine', 'world']);
 
-// Standard Homecraft plugins (world/plugins/<id>/index.js) import bare 'three'.
-// Workcraft runs without an import map, so expose the bundled THREE once on
-// globalThis and bundle each plugin against a lightweight re-export shim.
+// Standard Homecraft plugins (world/plugins/<id>/index.js) would otherwise be
+// loaded via runtime import(), which fails on signed/CDN hosts (403) and needs
+// an import map for bare 'three'. Inline all staged plugins into world-3d.js.
 const pluginsDir = join(out, 'world/plugins');
 const pluginIds = existsSync(pluginsDir)
   ? readdirSync(pluginsDir, { withFileTypes: true })
@@ -133,9 +133,21 @@ const pluginIds = existsSync(pluginsDir)
     .map(d => d.name)
   : [];
 
+const stagedPlugins = join(out, 'engine/_plugins.js');
 const stagedEntry = join(out, 'engine/_entry.js');
 if (pluginIds.length) {
-  writeFileSync(stagedEntry, "import * as THREE from 'three';\nglobalThis.__HOMECRAFT_THREE__ = THREE;\nimport './main.js';\n");
+  const imports = [];
+  const entries = [];
+  pluginIds.forEach((id, i) => {
+    rewritePluginMetaUrl(join(pluginsDir, id), `world/plugins/${id}/index.js`);
+    imports.push(`import * as plugin${i} from '../world/plugins/${id}/index.js';`);
+    entries.push(`${JSON.stringify(id)}: plugin${i}`);
+  });
+  writeFileSync(
+    stagedPlugins,
+    `${imports.join('\n')}\nglobalThis.__HOMECRAFT_PLUGINS__ = Object.assign(globalThis.__HOMECRAFT_PLUGINS__ || {}, { ${entries.join(', ')} });\n`,
+  );
+  writeFileSync(stagedEntry, "import './_plugins.js';\nimport './main.js';\n");
 }
 
 try {
@@ -149,28 +161,9 @@ try {
   throw new Error(`esbuild failed; the site was not staged. ${error.message}`);
 } finally {
   if (existsSync(stagedEntry)) rmSync(stagedEntry);
+  if (existsSync(stagedPlugins)) rmSync(stagedPlugins);
 }
-
-if (pluginIds.length) {
-  const threeMod = await import(pathToFileURL(join(out, 'vendor/three/three.module.min.js')).href);
-  const exportsList = Object.keys(threeMod).filter(k => k !== 'default' && k !== '__esModule');
-  const shimPath = join(pluginsDir, '_three.js');
-  writeFileSync(shimPath, `const T = globalThis.__HOMECRAFT_THREE__;\nexport const { ${exportsList.join(', ')} } = T;\n`);
-  try {
-    for (const id of pluginIds) {
-      const entry = `world/plugins/${id}/index.js`;
-      execSync([
-        'npx --yes', `esbuild@${ESBUILD}`, entry,
-        '--bundle --format=esm --minify --charset=utf8 --allow-overwrite', `--target=${TARGET}`,
-        '--alias:three=./world/plugins/_three.js',
-        `--outfile=${entry} --log-level=${quiet ? 'error' : 'warning'}`,
-      ].join(' '), { cwd: out, stdio: quiet ? ['ignore', 'inherit', 'inherit'] : 'inherit' });
-      log(`bundled ${entry}`);
-    }
-  } finally {
-    if (existsSync(shimPath)) rmSync(shimPath);
-  }
-}
+if (pluginIds.length) log(`inlined plugins: ${pluginIds.join(', ')}`);
 
 const bundle = join(out, 'engine/world-3d.js');
 const size = statSync(bundle).size;
@@ -269,4 +262,21 @@ function rewriteAliases(rootDir, dirs) {
     });
     writeFileSync(path, text);
   }
+}
+
+// Re-anchor plugin `import.meta.url` asset lookups to the site base so inlining
+// into engine/world-3d.js does not resolve assets under engine/ or a CDN origin.
+function rewritePluginMetaUrl(dir, entryRel) {
+  const expr = `new URL(${JSON.stringify(entryRel)}, globalThis.__homeAssetBase || document.baseURI).href`;
+  const walk = cur => {
+    for (const entry of readdirSync(cur, { withFileTypes: true })) {
+      const path = join(cur, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.js')) {
+        const src = readFileSync(path, 'utf8');
+        if (src.includes('import.meta.url')) writeFileSync(path, src.replaceAll('import.meta.url', expr));
+      }
+    }
+  };
+  walk(dir);
 }
