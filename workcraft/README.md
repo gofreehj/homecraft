@@ -23,7 +23,6 @@ workcraft/
   tools/
     engine-patch.mjs  the site's engine patches, as exact anchors
     stage.mjs         build dist/ and bundle the engine
-    miaoda-deploy.mjs stage dist/ and run miaoda deploy patch
     server.mjs        static server without caching
     smoke.mjs         headless boot check at desktop and phone size
   dist/               generated application root (ignored)
